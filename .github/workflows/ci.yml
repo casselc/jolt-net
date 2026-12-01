@@ -158,7 +158,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      JOLT_CACHE_DIR: ${{ github.workspace }}/.jolt-cache-v0.8.1
+      JOLT_CACHE_DIR: ${{ github.workspace }}/.jolt-cache-v0.8.32
+      JOLT_HEGEL_REQUIRED: '1'
       HEGEL_CACHE_DIR: ${{ github.workspace }}/.hegel-native
     strategy:
       fail-fast: false
@@ -171,30 +172,28 @@ jobs:
         with:
           path: jolt-net
 
-      - name: Install released Jolt v0.8.1
+      - name: Install released Jolt v0.8.32
         shell: bash
         run: |
           set -euo pipefail
           install_dir="$RUNNER_TEMP/jolt-bin"
           curl -fsSL \
-            https://raw.githubusercontent.com/jolt-lang/jolt/v0.8.1/install \
-            | bash -s -- --dir "$install_dir" --version 0.8.1
+            https://raw.githubusercontent.com/jolt-lang/jolt/v0.8.32/install \
+            | bash -s -- --dir "$install_dir" --version 0.8.32
           echo "$install_dir" >> "$GITHUB_PATH"
 
-      - name: Assert released Jolt v0.8.1
+      - name: Assert released Jolt v0.8.32
         shell: bash
         run: |
           set -euo pipefail
           jolt --version | tee "$RUNNER_TEMP/jolt-version"
-          grep -Fxq 'jolt v0.8.1' "$RUNNER_TEMP/jolt-version"
+          grep -Fxq 'jolt v0.8.32' "$RUNNER_TEMP/jolt-version"
 
-      # Best-effort: libhegel is a downloaded native library, and a release-asset
-      # fetch is not a reason to lose the socket coverage. The suite degrades to
-      # SKIP for the generative properties if it is unavailable.
       - name: Install jolt-hegel (property-test engine)
-        continue-on-error: true
         working-directory: jolt-net
-        run: jolt -Srepro -A:test -m hegel.install
+        run: >-
+          jolt -Srepro -A:test -e
+          "(require 'hegel.install) (hegel.install/-main) (System/exit 0)"
 
       - name: Refresh this platform's probed ABI facts
         working-directory: jolt-net

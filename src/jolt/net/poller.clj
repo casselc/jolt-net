@@ -474,7 +474,10 @@
       (let [old @lifecycle
             next (assoc old :awaiting? false)]
         (if (compare-and-set! lifecycle old next)
-          (finish-close! poller)
+          ;; The winning close may still need to signal a second wake and
+          ;; retire admitted wake writers. Only that caller can close the pipe
+          ;; handles after both steps and this await have finished.
+          nil
           (recur))))))
 
 (defn- poll-once

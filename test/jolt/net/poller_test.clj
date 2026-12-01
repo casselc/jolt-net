@@ -487,6 +487,36 @@
       (c/check-pred "repeated close is nonblocking"
                     #(< % 100000000) elapsed)))
 
+  ;; Force the await to finish after close's first wake, but before close sends
+  ;; its second wake. The await must not retire wake-write: close still owns
+  ;; wake admission and must finish signaling before closing either handle.
+  (let [p (net/open-poller)
+        waiting (future (net/await-ready p 1000))
+        signal-var (find-var 'jolt.net.poller/signal-wake!)
+        signal-original @signal-var
+        signals (atom 0)
+        first-result (atom ::not-returned)]
+    (try
+      (c/check "forced close race begins with an active await"
+               true (wait-for-await! p))
+      (c/check "close completes after await exits between its wake signals"
+               true
+               (with-redefs-fn
+                 {signal-var
+                  (fn [poller]
+                    (signal-original poller)
+                    (when (= 1 (swap! signals inc))
+                      (reset! first-result (deref waiting 500 ::timed-out))))}
+                 #(net/close! p)))
+      (c/check "first close wake released await before final retirement"
+               [] @first-result)
+      (c/check "close issued both wake signals before retiring handles"
+               2 @signals)
+      (c/check "forced close race retires both wake handles"
+               [true true]
+               [(h/closed? (:wake-write p)) (h/closed? (:wake-read p))])
+      (finally (net/close! p))))
+
   (let [poller (net/open-poller)
         waiting (future (net/await-ready poller 2500))]
     (try

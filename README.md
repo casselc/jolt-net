@@ -4,6 +4,12 @@ A portable, dependency-free **socket substrate** for
 **[jolt](https://github.com/jolt-lang/jolt)** (Clojure on Chez Scheme) — endpoints,
 name resolution, owned sockets, and structured native errors.
 
+Jolt 0.8.32 now supplies `jolt.socket` and `jolt.socket.native`. This library
+remains a compatibility substrate for the existing `jolt-tcp` reactor while
+its transport is migrated; new fiber-based socket code should use Jolt's
+built-in API. Its owned-handle and readiness-token contracts are distinct from
+the raw `jolt.socket.native` API.
+
 ## Why
 
 Jolt currently has three partial socket stacks that duplicate the most dangerous
@@ -61,8 +67,9 @@ Ownership transfers with both `net/connected` and `net/in-progress`; neither
 
 ## Requirements
 
-Jolt v0.8.0 supplies every runtime primitive this checkout uses, and CI runs
-the exact released v0.8.1 binary. The former
+This compatibility branch targets Jolt v0.8.32. It uses the typed, sliced
+`jolt.ffi/read-into!` and `write-array` forms required since Jolt v0.8.25;
+the older four-argument forms now fail at runtime. The former
 proposal-fork dependencies have been removed: target selection is a narrow,
 fail-closed helper over released System properties and `ffi/sizeof`, while
 non-blocking byte I/O uses scoped native scratch plus `read-into!` and sliced

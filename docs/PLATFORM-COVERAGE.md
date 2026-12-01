@@ -19,10 +19,10 @@ Do not summarize this file as "supports Linux, macOS and Windows."
 
 | Platform | Constants / layouts | Blocking socket base | Non-blocking I/O + poller/connect | Notes |
 |---|---|---|---|---|
-| Linux x86-64 | **probed** | **runtime** | **runtime** | The development and CI platform. Real `fcntl`, `poll`, pipe-wake, sliced byte I/O, EOF, non-blocking connect/`SO_ERROR`, mutation wake, and close races are exercised. |
+| Linux x86-64 | **probed** | **candidate** | **candidate** | The full Jolt 0.8.32 suite passed locally, including real `fcntl`, `poll`, pipe-wake, sliced byte I/O, EOF, non-blocking connect/`SO_ERROR`, mutation wake, close races, and Hegel properties. CI on this revision remains to be observed. |
 | Linux aarch64 | table | none | none | Aliases the x86-64 socket facts: same kernel UAPI, same LP64. An explicit table entry with the checked facts listed — never a `:linux` fallback. |
-| Windows x86-64 | **probed** | none | none | Probed on a real Windows CI runner (and independently via mingw + WSL interop, which agree). Numbers are trustworthy; **no Winsock call has ever been made from jolt on Windows** — there is no packaged Chez Scheme for Windows runners, so the suite cannot run there yet. |
-| macOS arm64 | **probed** | **runtime** | **runtime** | The complete native suite runs on the exact Jolt v0.8.1 release binary: variadic-ABI-correct `fcntl`, `poll(2)`, non-blocking connect/`SO_ERROR`, sliced byte I/O, SIGPIPE, close races, and the owner-independent self-pipe protocol, with Darwin's distinct 32-bit `nfds_t` binding. |
+| Windows x86-64 | **probed** | none | none | Probed on a real Windows CI runner. Jolt now packages Windows sockets, but this library's own readiness poller still fails closed there; there is no Windows loopback claim for jolt-net. |
+| macOS arm64 | **probed** | **candidate** | **candidate** | The full native suite passed historically on Jolt 0.8.1, including Darwin's distinct 32-bit `nfds_t` binding. This revision and Jolt 0.8.32 have not yet been observed green on macOS CI. |
 | macOS x86-64 | **table** | none | none | Shares the arm64 descriptor: these are SDK facts rather than arch facts on macOS. Only arm64 is machine-checked. |
 
 ## Specific residuals
