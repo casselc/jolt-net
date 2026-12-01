@@ -554,7 +554,7 @@
         (ffi/with-alloc [ptr len]
           (let [n (nffi/invoke :try-recv raw ptr len 0)]
             (cond
-              (pos? n) (do (ffi/read-into! ptr dest off n) n)
+              (pos? n) (do (ffi/read-into! ptr :byte dest 0 off n) n)
               (zero? n) eof
               :else (let [code (err/capture)]
                       (if (would-block-code? code)
@@ -576,7 +576,7 @@
       sock
       (fn [raw _]
         (ffi/with-alloc [ptr len]
-          (ffi/write-array ptr src off len)
+          (ffi/write-array ptr :byte src 0 off len)
           (let [n (nffi/invoke :try-send
                                raw ptr len
                                (or (t/const d :msg-nosignal) 0))]
