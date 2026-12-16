@@ -53,6 +53,32 @@
 (ffi/defcfn p-read        "read"        [:int :pointer :size_t] :ssize_t)
 (ffi/defcfn p-write       "write"       [:int :pointer :size_t] :ssize_t)
 
+;; Bind and blocking connect must also retain the code before rollback.
+(ffi/defcfn bind-result "bind" [:int :pointer :uint] :int
+  {:capture-native-error true})
+(ffi/defcfn blocking-connect-result "connect" [:int :pointer :uint] :int
+  {:blocking true :capture-native-error true})
+
+;; Wake pipes are nonblocking. Capture before lazy compilation can change errno.
+(ffi/defcfn wake-read "read" [:int :pointer :size_t] :ssize_t
+  {:capture-native-error true})
+(ffi/defcfn wake-write "write" [:int :pointer :size_t] :ssize_t
+  {:capture-native-error true})
+
+;; POSIX readiness operations whose failure codes drive control flow.
+(ffi/defcfn accept-result "accept" [:int :pointer :pointer] :int
+  {:capture-native-error true})
+(ffi/defcfn connect-result "connect" [:int :pointer :uint] :int
+  {:capture-native-error true})
+(ffi/defcfn recv-result "recv" [:int :pointer :size_t :int] :ssize_t
+  {:capture-native-error true})
+(ffi/defcfn send-result "send" [:int :pointer :size_t :int] :ssize_t
+  {:capture-native-error true})
+(ffi/defcfn poll-size-result "poll" [:pointer :size_t :int] :int
+  {:blocking true :capture-native-error true})
+(ffi/defcfn poll-uint-result "poll" [:pointer :uint :int] :int
+  {:blocking true :capture-native-error true})
+
 ;; --- Winsock ----------------------------------------------------------------
 ;; SOCKET is :uptr, and socklen is int rather than socklen_t.
 (ffi/defcfn w-socket      "socket"      [:int :int :int] :uptr)
@@ -94,6 +120,12 @@
   (case (:nfds-type descriptor)
     :size_t p-poll-size
     :uint p-poll-uint
+    nil))
+
+(def poll-result
+  (case (:nfds-type descriptor)
+    :size_t poll-size-result
+    :uint poll-uint-result
     nil))
 
 (def call

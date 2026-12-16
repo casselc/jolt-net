@@ -12,8 +12,7 @@
 #           remembered numbers into checked ones, and it is the only way the
 #           macOS column becomes real.
 #
-#   test  — the full suite on the exact released Jolt version currently
-#           validated, which satisfies the library's declared minimum. The
+#   test  — the full suite on the minimum and a newer released Jolt version. The
 #           release binary is self-contained, so this lane also
 #           verifies that no source-checkout or proposal-fork coupling remains.
 #
@@ -154,11 +153,11 @@ jobs:
           exit $drift
 
   test:
-    name: suite (${{ matrix.os }})
+    name: suite (${{ matrix.os }}, Jolt ${{ matrix.jolt }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      JOLT_CACHE_DIR: ${{ github.workspace }}/.jolt-cache-v0.8.32
+      JOLT_CACHE_DIR: ${{ github.workspace }}/.jolt-cache-v${{ matrix.jolt }}
       JOLT_HEGEL_REQUIRED: '1'
       HEGEL_CACHE_DIR: ${{ github.workspace }}/.hegel-native
     strategy:
@@ -166,28 +165,29 @@ jobs:
       matrix:
         # Windows remains ABI-probe-only; see the header comment.
         os: [ubuntu-latest, macos-latest]
+        jolt: ["0.8.32", "0.8.34"]
     steps:
       - name: Checkout jolt-net
         uses: actions/checkout@v4
         with:
           path: jolt-net
 
-      - name: Install released Jolt v0.8.32
+      - name: Install released Jolt v${{ matrix.jolt }}
         shell: bash
         run: |
           set -euo pipefail
           install_dir="$RUNNER_TEMP/jolt-bin"
           curl -fsSL \
-            https://raw.githubusercontent.com/jolt-lang/jolt/v0.8.32/install \
-            | bash -s -- --dir "$install_dir" --version 0.8.32
+            https://raw.githubusercontent.com/jolt-lang/jolt/v${{ matrix.jolt }}/install \
+            | bash -s -- --dir "$install_dir" --version ${{ matrix.jolt }}
           echo "$install_dir" >> "$GITHUB_PATH"
 
-      - name: Assert released Jolt v0.8.32
+      - name: Assert released Jolt v${{ matrix.jolt }}
         shell: bash
         run: |
           set -euo pipefail
           jolt --version | tee "$RUNNER_TEMP/jolt-version"
-          grep -Fxq 'jolt v0.8.32' "$RUNNER_TEMP/jolt-version"
+          grep -Fxq 'jolt v${{ matrix.jolt }}' "$RUNNER_TEMP/jolt-version"
 
       - name: Install jolt-hegel (property-test engine)
         working-directory: jolt-net
@@ -199,6 +199,15 @@ jobs:
         working-directory: jolt-net
         shell: bash
         run: ./tools/probe-constants.sh native
+
+      - name: Check the first native failure on cold caches
+        working-directory: jolt-net
+        shell: bash
+        run: |
+          set -euo pipefail
+          for probe in cold_wake cold_accept; do
+            JOLT_CACHE_DIR="$(mktemp -d)" jolt -Srepro "test/$probe.clj"
+          done
 
       - name: Run the suite
         working-directory: jolt-net
@@ -216,5 +225,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: probed-suite-${{ matrix.os }}
+          name: probed-suite-${{ matrix.os }}-${{ matrix.jolt }}
           path: jolt-net/tools/probed/*.edn
