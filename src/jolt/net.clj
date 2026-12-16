@@ -156,6 +156,16 @@
   (h/with-lease sock (fn [raw _] (endpoint-of :getpeername raw))))
 
 ;; --- listen / connect / accept ----------------------------------------------
+(defn- checked-address! [op raw p len ctx]
+  (if (= :posix (:platform d))
+    (let [[result code] (case op
+                          :bind (nffi/bind-result raw p len)
+                          :connect (nffi/blocking-connect-result raw p len))]
+      (if (neg? result)
+        (throw (err/native-ex op code ctx))
+        result))
+    (err/checked op neg? #(nffi/invoke op raw p len) ctx)))
+
 (defn listen
   "Bind and listen. Returns an owned listener usable with with-open.
 
@@ -174,7 +184,7 @@
        (try
          (apply-options! raw opts ctx)
          (with-sockaddr resolved
-           (fn [p len] (err/checked :bind neg? #(nffi/invoke :bind raw p len) ctx)))
+           (fn [p len] (checked-address! :bind raw p len ctx)))
          (err/checked :listen neg?
                       #(nffi/invoke :listen raw (or (:backlog opts) 128)) ctx)
          (when (poller-runtime?)
@@ -271,12 +281,11 @@
    (with-nonblocking-lease
      listener
      (fn [raw _]
-       (let [c (nffi/invoke :try-accept raw ffi/null ffi/null)]
+       (let [[c code] (nffi/accept-result raw ffi/null ffi/null)]
          (if-not (nffi/handle-valid? c)
-           (let [code (err/capture)]
-             (if (would-block-code? code)
-               would-block
-               (throw (err/native-ex :accept code nil))))
+           (if (would-block-code? code)
+             would-block
+             (throw (err/native-ex :accept code nil)))
            (try
              (apply-options! c opts nil)
              (nb/set-raw! c)
@@ -306,7 +315,7 @@
                    (apply-options! raw opts ctx)
                    (with-sockaddr a
                      (fn [p len]
-                       (err/checked :connect neg? #(nffi/invoke :connect raw p len) ctx)))
+                       (checked-address! :connect raw p len ctx)))
                    (when (poller-runtime?)
                      (nb/set-raw! raw ctx))
                    (let [socket
@@ -386,13 +395,8 @@
           (with-sockaddr
             resolved
             (fn [p len]
-              (let [rc (nffi/invoke :try-connect raw p len)]
-                (if (neg? rc)
-                  ;; Capture before with-sockaddr frees its scratch pointer and
-                  ;; before rollback closes the raw socket.
-                  (let [code (err/capture)]
-                    (connect-initiation-status rc code ctx))
-                  (connect-initiation-status rc nil ctx)))))
+              (let [[rc code] (nffi/connect-result raw p len)]
+                (connect-initiation-status rc (when (neg? rc) code) ctx))))
           (catch :default e
             (h/raw-close! raw)
             (throw e)))]
@@ -552,14 +556,12 @@
       sock
       (fn [raw _]
         (ffi/with-alloc [ptr len]
-          (let [n (nffi/invoke :try-recv raw ptr len 0)]
+          (let [[n code] (nffi/recv-result raw ptr len 0)]
             (cond
               (pos? n) (do (ffi/read-into! ptr :byte dest 0 off n) n)
               (zero? n) eof
-              :else (let [code (err/capture)]
-                      (if (would-block-code? code)
-                        would-block
-                        (throw (err/native-ex :read code nil)))))))))))
+              (would-block-code? code) would-block
+              :else (throw (err/native-ex :read code nil)))))))))
 
 (defn try-write-bytes!
   "Write from src[off,off+len) without waiting.
@@ -577,7 +579,7 @@
       (fn [raw _]
         (ffi/with-alloc [ptr len]
           (ffi/write-array ptr :byte src 0 off len)
-          (let [n (nffi/invoke :try-send
+          (let [[n code] (nffi/send-result
                                raw ptr len
                                (or (t/const d :msg-nosignal) 0))]
             (cond
@@ -587,10 +589,8 @@
                        :write
                        "send made no progress for a non-empty slice"
                        {:jolt.net/length len}))
-              :else (let [code (err/capture)]
-                      (if (would-block-code? code)
-                        would-block
-                        (throw (err/native-ex :write code nil)))))))))))
+              (would-block-code? code) would-block
+              :else (throw (err/native-ex :write code nil)))))))))
 
 (defn close!
   "Close a socket or poller. Idempotent: returns true if this call closed it."

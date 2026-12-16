@@ -215,10 +215,11 @@
   [poller hook-key op raw buf len]
   (if-let [hook (get poller hook-key)]
     (hook raw buf len)
-    (let [result (nffi/invoke op raw buf len)]
+    (let [[result code] (case op
+                          :read (nffi/wake-read raw buf len)
+                          :write (nffi/wake-write raw buf len))]
       (if (neg? result)
-        (let [code (err/capture)]
-          {:result result :code code})
+        {:result result :code code}
         {:result result}))))
 
 (defn- ensure-wake-byte! [poller]
@@ -486,10 +487,9 @@
   [poller buf n wait-ms]
   (if-let [hook (:jolt.net/poll-call poller)]
     (hook buf n wait-ms)
-    (let [result (nffi/invoke :poll buf n wait-ms)]
+    (let [[result code] (nffi/poll-result buf n wait-ms)]
       (if (neg? result)
-        (let [code (err/capture)]
-          {:result result :code code})
+        {:result result :code code}
         {:result result}))))
 
 (defn- monotonic-now

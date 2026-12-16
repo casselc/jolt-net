@@ -95,8 +95,10 @@ decisions:
   `ExceptionInfo` carrying a small closed `:kind` set plus the native `:code` —
   which is preserved even when no kind maps to it.
 - **Capture precedes cleanup.** `errno` is valid only until the next native call,
-  and `close()` is a native call. Every failure path reads the error before rolling
-  anything back. This is enforced structurally by a combinator, not by convention.
+  including a filesystem lookup while loading a function on a cold cache.
+  POSIX readiness calls, bind and blocking connect use Jolt's
+  `:capture-native-error` to return the result and error code together.
+  Only failures consult the captured code.
 - **Handles are opaque and idempotently closed.** A raw descriptor is available for
   diagnostics but conveys no ownership. Short operation leases prevent native
   close while a syscall is using the descriptor, and close rejects new leases
